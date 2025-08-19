@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Weather · Professional Web App (Fixed Search)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1220; --card:#0f1a2e; --ink:#eaf1ff; --muted:#9ab0d1;
+    --brand:#4f8cff; --brand2:#5be9ff; --ok:#4df0c8; --warn:#ffd166;
+    --radius:18px; --shadow:0 12px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(900px 700px at -10% -10%,#1b2a56 0%,transparent 60%), radial-gradient(900px 700px at 110% 10%,#003c5a 0%,transparent 60%), linear-gradient(180deg,#07101d 0%, #0b1220 100%); color:var(--ink); font-family:Inter,system-ui,Segoe UI,Roboto,Arial; min-height:100svh; display:flex; align-items:center; justify-content:center; padding:24px}
+  .shape-square, .shape-circle{position:fixed; pointer-events:none; filter:blur(40px); opacity:.25; z-index:-1}
+  .shape-square{width:220px;height:220px;left:24px;top:24px;background:linear-gradient(180deg,#60a5ff,#2dd4bf); border-radius:24px}
+  .shape-circle{width:260px;height:260px;right:24px;bottom:24px;background:radial-gradient(circle at 30% 30%,#93c5fd, #06b6d4 60%, transparent 70%); border-radius:50%}
+  .wrap{width:min(980px,100%); display:grid; gap:18px}
+  header{padding:16px 18px; background:linear-gradient(90deg,var(--brand),var(--brand2)); color:#06101a; border-radius:16px; box-shadow:var(--shadow)}
+  header h1{margin:0; font-size:1.25rem; letter-spacing:.3px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border:1px solid rgba(95,149,255,.25); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow)}
+  /* Controls */
+  .controls{display:grid; grid-template-columns: 1fr auto auto; gap:10px; align-items:center}
+  form.search{display:flex; gap:10px; background:#0a1528; border:1px solid rgba(95,149,255,.25); border-radius:14px; padding:8px 10px}
+  .search input{flex:1; background:transparent; border:0; outline:0; color:var(--ink); font-size:1rem}
+  .btn{border:0; cursor:pointer; padding:10px 14px; font-weight:700; border-radius:12px; transition:transform .2s,opacity .2s; background:linear-gradient(90deg,var(--brand),var(--brand2)); color:#06101a}
+  .btn.secondary{background:#11233f; color:var(--ink); border:1px solid rgba(95,149,255,.25)}
+  .btn:hover{transform:translateY(-1px)}
+  .units{display:flex; gap:6px}
+  .units button{padding:8px 12px;border-radius:10px;border:1px solid rgba(95,149,255,.25); background:#10213b; color:var(--ink); cursor:pointer; font-weight:700}
+  .units button.active{background:linear-gradient(90deg,var(--brand),var(--brand2)); color:#06101a; border:0}
+  /* Status / helper */
+  .status{font-size:.92rem; color:var(--muted); margin-top:8px}
+  .status.error{color:#ffb4b4}
+  /* Results */
+  .grid{display:grid; grid-template-columns: 1fr 1fr; gap:18px}
+  .hero{display:flex; gap:16px; align-items:center}
+  .icon{width:68px; height:68px; border-radius:16px; display:grid; place-items:center; background:#0c1a31; border:1px solid rgba(95,149,255,.25)}
+  .location{font-weight:700; font-size:1.1rem}
+  .meta{color:var(--muted); font-size:.95rem}
+  .temp{font-size:2.6rem; font-weight:800; line-height:1}
+  .badges{display:flex; flex-wrap:wrap; gap:8px}
+  .badge{background:#0f223d; color:var(--ink); padding:8px 10px; border-radius:12px; border:1px solid rgba(95,149,255,.25); font-weight:600}
+  .subgrid{display:grid; grid-template-columns: repeat(3, 1fr); gap:10px}
+  .tile{background:#0c1a31; border:1px solid rgba(95,149,255,.25); border-radius:14px; padding:14px}
+  .tile h4{margin:0 0 6px; font-size:.85rem; color:var(--muted); font-weight:700}
+  .tile .val{font-size:1.3rem; font-weight:800}
+  .foot{color:var(--muted); text-align:center; font-size:.85rem}
+  @media (max-width:860px){ .grid{grid-template-columns:1fr} .subgrid{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:520px){ .controls{grid-template-columns:1fr; gap:8px} .subgrid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="shape-square"></div><div class="shape-circle"></div>
+
+<div class="wrap">
+  <header class="card"><h1>Weather — Professional Dashboard</h1></header>
+
+  <section class="card">
+    <div class="controls" role="search">
+      <!-- IMPORTANT: form + preventDefault so Enter key doesn't reload page -->
+      <form id="searchForm" class="search" aria-label="Search by city" autocomplete="off">
+        <input id="q" type="search" placeholder="Search city or place (e.g., Hyderabad, London)" />
+        <button type="submit" class="btn" aria-label="Search">Search</button>
+      </form>
+      <button id="geoBtn" class="btn secondary" type="button" aria-label="Use my location">Use My Location</button>
+      <div class="units" role="group" aria-label="Unit toggle">
+        <button id="cBtn" class="active" type="button">°C</button>
+        <button id="fBtn" type="button">°F</button>
+      </div>
+    </div>
+    <div id="status" class="status">Tip: Type at least 3 letters (e.g., “Del”, “Hyd”).</div>
+  </section>
+
+  <section id="result" class="card" aria-live="polite">
+    <div class="grid">
+      <div>
+        <div class="hero">
+          <div class="icon" id="icon" aria-hidden="true"></div>
+          <div>
+            <div class="location" id="loc">Search a city or use your location</div>
+            <div class="meta" id="meta">—</div>
+          </div>
+        </div>
+        <div style="margin-top:16px" class="temp" id="temp">--°</div>
+        <div class="badges" style="margin-top:10px">
+          <span class="badge" id="desc">—</span>
+          <span class="badge" id="daynight">—</span>
+        </div>
+      </div>
+
+      <div class="subgrid">
+        <div class="tile"><h4>Humidity</h4><div class="val"><span id="hum">--</span>%</div></div>
+        <div class="tile"><h4>Wind</h4><div class="val"><span id="wind">--</span> <span id="windUnit">km/h</span></div></div>
+        <div class="tile"><h4>Coordinates</h4><div class="val"><span id="lat">--</span>, <span id="lon">--</span></div></div>
+      </div>
+    </div>
+    <p id="note" class="foot" style="margin-top:14px">Powered by Open-Meteo · No API key required</p>
+  </section>
+
+  <p class="foot">© <span id="year"></span> Professional Weather UI</p>
+</div>
+
+<script>
+/* ===== Utilities ===== */
+const $ = (id)=>document.getElementById(id);
+$('year').textContent = new Date().getFullYear();
+const setStatus = (msg, isErr=false)=>{ const s=$('status'); s.textContent=msg; s.classList.toggle('error', !!isErr); };
+
+const weatherIconSVG = (code,isDay)=>{
+  const grad = <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0%" stop-color="#4f8cff"/><stop offset="100%" stop-color="#5be9ff"/></linearGradient></defs>;
+  const stroke='url(#g)';
+  const sun = <circle cx="24" cy="24" r="10" stroke="${stroke}" stroke-width="3" fill="none"/>;
+  const cloud = <ellipse cx="28" cy="28" rx="14" ry="9" stroke="${stroke}" stroke-width="3" fill="none"/>;
+  const rain = <line x1="15" y1="40" x2="15" y2="54" stroke="${stroke}" stroke-width="3"/><line x1="28" y1="40" x2="28" y2="56" stroke="${stroke}" stroke-width="3"/><line x1="41" y1="40" x2="41" y2="54" stroke="${stroke}" stroke-width="3"/>;
+  const bolt = <polyline points="26,28 20,44 29,44 23,60" stroke="${stroke}" stroke-width="3" fill="none"/>;
+  const snow = <circle cx="18" cy="48" r="2" fill="url(#g)"/><circle cx="28" cy="52" r="2" fill="url(#g)"/><circle cx="38" cy="48" r="2" fill="url(#g)"/>;
+  const moon = <path d="M32 12a14 14 0 1 0 14 22A16 16 0 1 1 32 12z" stroke="${stroke}" stroke-width="3" fill="none"/>;
+  let svg;
+  if (code===0) svg = isDay ? sun : moon;
+  else if ([1,2,3].includes(code)) svg = (isDay ? sun : moon) + cloud;
+  else if ([45,48].includes(code)) svg = cloud;
+  else if ([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)) svg = cloud + rain;
+  else if ([71,73,75,77,85,86].includes(code)) svg = cloud + snow;
+  else if ([95,96,99].includes(code)) svg = cloud + bolt;
+  else svg = cloud;
+  return <svg width="56" height="56" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">${grad}${svg}</svg>;
+};
+const wmoText = (code)=>{
+  const m = {0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Depositing rime fog",51:"Light drizzle",53:"Drizzle",55:"Dense drizzle",56:"Freezing drizzle",57:"Dense freezing drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",67:"Heavy freezing rain",71:"Light snow",73:"Snow",75:"Heavy snow",77:"Snow grains",80:"Rain showers",81:"Heavy rain showers",82:"Violent rain showers",85:"Snow showers",86:"Heavy snow showers",95:"Thunderstorm",96:"Thunderstorm w/ hail",99:"Severe thunderstorm w/ hail"};
+  return m[code] || "Unknown";
+};
+const state = { unit:"C", wind:"km/h" };
+const toF = c => (c*9/5)+32;
+
+/* ===== DOM ===== */
+const locEl = $('loc'), metaEl = $('meta'), tempEl = $('temp'), descEl = $('desc'), dnEl = $('daynight');
+const humEl = $('hum'), windEl = $('wind'), windUnitEl = $('windUnit'), latEl = $('lat'), lonEl = $('lon'), iconEl = $('icon'), noteEl = $('note');
+
+/* ===== Fetch helpers (Open-Meteo) ===== */
+async function geocodeByName(name){
+  const url = https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=en&format=json;
+  const r = await fetch(url, {cache:"no-store"}); if(!r.ok) throw new Error("Geocoding failed");
+  const j = await r.json(); if(!j.results || !j.results.length) throw new Error("Place not found (try 3+ letters).");
+  const g = j.results[0];
+  return { lat: g.latitude, lon: g.longitude, name: g.name, admin: g.admin1 || "", country: g.country || "" };
+}
+async function reverseGeocode(lat,lon){
+  const url = https://geocoding-api.open-meteo.com/v1/reverse?latitude=${lat}&longitude=${lon}&language=en&format=json;
+  const r = await fetch(url, {cache:"no-store"}); if(!r.ok) return {};
+  const j = await r.json(); const g = (j.results && j.results[0]) || {};
+  return { name: g.name || "Your location", admin: g.admin1 || "", country: g.country || "" };
+}
+async function getCurrentWeather(lat,lon){
+  const url = https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}
+    + &current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m
+    + &wind_speed_unit=kmh&timezone=auto;
+  const r = await fetch(url, {cache:"no-store"}); if(!r.ok) throw new Error("Weather fetch failed");
+  return r.json();
+}
+
+/* ===== Render ===== */
+function render({ place, data }){
+  const cur = data.current;
+  const cTemp = cur.temperature_2m;
+  const shownTemp = state.unit === "C" ? cTemp : toF(cTemp);
+  locEl.textContent = [place.name, place.admin, place.country].filter(Boolean).join(", ");
+  metaEl.textContent = new Date(data.current.time).toLocaleString();
+  tempEl.textContent = ${Math.round(shownTemp)}°;
+  descEl.textContent = wmoText(cur.weather_code);
+  dnEl.textContent = cur.is_day ? "Daytime" : "Night";
+  humEl.textContent = cur.relative_humidity_2m;
+  windEl.textContent = Math.round(cur.wind_speed_10m);
+  windUnitEl.textContent = state.wind;
+  latEl.textContent = Number(place.lat).toFixed(3);
+  lonEl.textContent = Number(place.lon).toFixed(3);
+  iconEl.innerHTML = weatherIconSVG(cur.weather_code, !!cur.is_day);
+}
+
+/* ===== Actions ===== */
+async function byCity(name){
+  try{
+    setStatus("Loading…");
+    const geo = await geocodeByName(name);
+    const data = await getCurrentWeather(geo.lat, geo.lon);
+    render({ place:{...geo}, data });
+    setStatus("Done.");
+    noteEl.textContent = "Powered by Open-Meteo · No API key required";
+  }catch(e){
+    console.error(e);
+    setStatus(e.message || "Could not load weather for that place.", true);
+  }
+}
+async function byGeolocation(){
+  if(!("geolocation" in navigator)){ setStatus("Geolocation not supported.", true); return; }
+  setStatus("Locating…");
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    try{
+      const {latitude:lat, longitude:lon} = pos.coords;
+      const place = await reverseGeocode(lat,lon);
+      const data = await getCurrentWeather(lat,lon);
+      render({ place:{...place, lat, lon}, data });
+      setStatus("Done.");
+      noteEl.textContent = "Powered by Open-Meteo · No API key required";
+    }catch(e){ console.error(e); setStatus("Could not fetch weather for your location.", true); }
+  }, err=>{ setStatus(err.message || "Location permission denied.", true); }, { enableHighAccuracy:true, timeout:10000 });
+}
+
+/* ===== Events (fixed) ===== */
+$('searchForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if(q.length < 3){ setStatus("Please type at least 3 letters (e.g., “Del”, “Hyd”).", true); return; }
+  byCity(q);
+});
+$('geoBtn').addEventListener('click', byGeolocation);
+$('cBtn').addEventListener('click', ()=>{ state.unit="C"; state.wind="km/h"; $('cBtn').classList.add('active'); $('fBtn').classList.remove('active'); $('windUnit').textContent=state.wind; });
+$('fBtn').addEventListener('click', ()=>{ state.unit="F"; state.wind="km/h"; $('fBtn').classList.add('active'); $('cBtn').classList.remove('active'); $('windUnit').textContent=state.wind; });
+
+/* Optional: gentle auto-try geolocation later */
+// setTimeout(()=>{/* byGeolocation(); */}, 600);
+</script>
+</body>
+</html>
